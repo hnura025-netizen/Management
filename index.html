@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Hussain Tailoring Management System</title>
+
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#1e3a8a">
+
+<style>
+:root {
+--primary:#1e3a8a;
+--secondary:#2563eb;
+--success:#16a34a;
+--danger:#dc2626;
+--light:#f3f4f6;
+--dark:#111827;
+}
+body{margin:0;font-family:Segoe UI;background:var(--light)}
+header{background:linear-gradient(90deg,var(--primary),var(--secondary));
+color:#fff;padding:20px;text-align:center;font-weight:bold}
+.container{width:95%;max-width:1000px;margin:30px auto;background:#fff;
+padding:30px;border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,.05)}
+.page{display:none}
+input{width:100%;padding:10px;margin-bottom:10px;border-radius:6px;
+border:1px solid #ddd}
+button{padding:10px 16px;border:none;border-radius:6px;
+cursor:pointer;font-weight:bold}
+.primary{background:var(--secondary);color:#fff}
+.success{background:var(--success);color:#fff}
+.danger{background:var(--danger);color:#fff}
+.secondary{background:#6b7280;color:#fff}
+table{width:100%;border-collapse:collapse;margin-top:20px}
+th,td{padding:10px;border-bottom:1px solid #eee}
+.badge{padding:4px 8px;border-radius:20px;font-size:12px}
+.unpaid{background:#fee2e2;color:#991b1b}
+.paid{background:#dcfce7;color:#166534}
+</style>
+</head>
+
+<body>
+<header>Hussain Tailoring Cloud System</header>
+
+<div class="container">
+
+<!-- LOGIN -->
+<div class="page" id="loginPage">
+<h2>Admin Login</h2>
+<input type="email" id="loginEmail" placeholder="Email">
+<input type="password" id="loginPassword" placeholder="Password">
+<button class="primary" onclick="login()">Login</button>
+</div>
+
+<!-- DASHBOARD -->
+<div class="page" id="dashboard">
+<h2>Dashboard</h2>
+<button class="danger" onclick="logout()">Logout</button>
+<div style="margin-top:20px">
+<button class="secondary" onclick="showAll()">All</button>
+<button class="secondary" onclick="showToday()">Due Today</button>
+<button class="secondary" onclick="showTomorrow()">Due Tomorrow</button>
+<button class="success" onclick="startNewOrder()">+ New Order</button>
+</div>
+<div id="ordersList"></div>
+</div>
+
+<!-- ORDER FORM -->
+<div class="page" id="orderForm">
+<h2>Create Order</h2>
+<input type="text" id="brand" placeholder="Shop Name">
+<input type="text" id="name" placeholder="Customer Name">
+<input type="text" id="phone" placeholder="Phone (080...)">
+<input type="text" id="fabric" placeholder="Fabric">
+<input type="date" id="orderDate">
+<input type="date" id="deliveryDate">
+<input type="number" id="total" placeholder="Total ₦">
+<input type="number" id="paid" placeholder="Paid ₦">
+<button class="primary" onclick="saveOrder()">Save</button>
+<button class="secondary" onclick="nextPage('dashboard')">Cancel</button>
+</div>
+
+</div>
+
+<!-- FIREBASE MODULE -->
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, deleteDoc, doc } 
+from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } 
+from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+
+/* 🔴 PASTE YOUR OWN CONFIG HERE */
+const firebaseConfig = {
+apiKey: "AIzaSyDc4BYEk9lBypgDJHfd9_63RlLQ1pKkZyo",
+  authDomain: "hussain-stitches.firebaseapp.com",
+  databaseURL: "https://hussain-stitches-default-rtdb.firebaseio.com",
+  projectId: "hussain-stitches",
+  storageBucket: "hussain-stitches.firebasestorage.app",
+  messagingSenderId: "19306671616",
+  appId: "1:19306671616:web:89caebce88d15cc69cf2e5"
+};
+
+const app = initializeApp(firebaseConfig);
+const db = getFirestore(app);
+const auth = getAuth(app);
+
+window.db=db;
+window.auth=auth;
+window.collection=collection;
+window.addDoc=addDoc;
+window.getDocs=getDocs;
+window.deleteDoc=deleteDoc;
+window.doc=doc;
+window.signInWithEmailAndPassword=signInWithEmailAndPassword;
+window.signOut=signOut;
+window.onAuthStateChanged=onAuthStateChanged;
+</script>
+
+<!-- MAIN SCRIPT -->
+<script>
+function nextPage(id){
+document.querySelectorAll('.page').forEach(p=>p.style.display='none');
+document.getElementById(id).style.display='block';
+if(id==="dashboard")updateDashboard();
+}
+
+onAuthStateChanged(auth,(user)=>{
+if(user){nextPage("dashboard")}
+else{nextPage("loginPage")}
+});
+
+function login(){
+const email=loginEmail.value;
+const pass=loginPassword.value;
+signInWithEmailAndPassword(auth,email,pass)
+.then(()=>nextPage("dashboard"))
+.catch(e=>alert(e.message));
+}
+
+function logout(){
+signOut(auth);
+}
+
+function startNewOrder(){
+orderDate.value=new Date().toISOString().split('T')[0];
+nextPage("orderForm");
+}
+
+function formatPhone(p){
+p=p.trim();
+if(p.startsWith("0"))return p.replace(/^0/,"234");
+if(!p.startsWith("234"))return "234"+p;
+return p;
+}
+
+async function saveOrder(){
+let phone=formatPhone(document.getElementById("phone").value);
+
+const order={
+brand:brand.value,
+name:name.value,
+phone,
+fabric:fabric.value,
+orderDate:orderDate.value,
+deliveryDate:deliveryDate.value,
+total:Number(total.value||0),
+paid:Number(paid.value||0),
+outstanding:Number(total.value||0)-Number(paid.value||0)
+};
+
+await addDoc(collection(db,"orders"),order);
+nextPage("dashboard");
+}
+
+async function updateDashboard(){
+const snap=await getDocs(collection(db,"orders"));
+let orders=[];
+snap.forEach(d=>orders.push({id:d.id,...d.data()}));
+displayOrders(orders);
+}
+
+function showAll(){updateDashboard()}
+
+async function showToday(){
+const snap=await getDocs(collection(db,"orders"));
+let today=new Date().toISOString().split('T')[0];
+let orders=[];
+snap.forEach(d=>{
+let o=d.data();
+if(o.deliveryDate===today)
+orders.push({id:d.id,...o});
+});
+displayOrders(orders);
+}
+
+async function showTomorrow(){
+const snap=await getDocs(collection(db,"orders"));
+let t=new Date();t.setDate(t.getDate()+1);
+let tom=t.toISOString().split('T')[0];
+let orders=[];
+snap.forEach(d=>{
+let o=d.data();
+if(o.deliveryDate===tom)
+orders.push({id:d.id,...o});
+});
+displayOrders(orders);
+}
+
+async function deleteOrder(id){
+await deleteDoc(doc(db,"orders",id));
+updateDashboard();
+}
+
+function displayOrders(list){
+let html="<table><tr><th>Name</th><th>Delivery</th><th>Balance</th><th></th></tr>";
+list.reverse().forEach(o=>{
+let badge=o.outstanding>0?"badge unpaid":"badge paid";
+let text=o.outstanding>0?"₦"+o.outstanding:"PAID";
+html+=`<tr>
+<td>${o.name}</td>
+<td>${o.deliveryDate}</td>
+<td><span class="${badge}">${text}</span></td>
+<td><button class="danger" onclick="deleteOrder('${o.id}')">X</button></td>
+</tr>`;
+});
+html+="</table>";
+ordersList.innerHTML=html;
+}
+</script>
+
+</body>
+</html>
